@@ -121,6 +121,7 @@ async function send(item, blobs) {
 }
 
 function describe(it) {
+  if (it.kind === 'received' && it.dup) return '<span class="ok">✓</span> ' + esc(it.file) + ' <span class="muted">– כבר התקבל קודם, לא נשמר פעמיים</span>';
   if (it.kind === 'received') return '<span class="ok">✓</span> ' + esc(it.file) + ' <span class="muted">– נקרא ברקע, יחכה לך בלוח</span>';
   if (it.kind === 'payment') return '<span class="ok">✓</span> <b>' + esc(it.payer) + '</b> · ' + money(it.amount) + (it.tenant ? '' : ' <span class="warn">(לא זוהה דייר – לבחור בלוח)</span>');
   if (it.kind === 'statement') return '<span class="ok">✓</span> דף חשבון · ' + it.count + ' תנועות';
