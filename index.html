@@ -57,6 +57,18 @@ function cfg() { try { return { k: localStorage.getItem('rk') || '', u: localSto
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
+// 08.12.2026: כפתור "התקנה במסך הבית" – כרום מציע את חלון ההתקנה בלחיצה אחת (כשהאפליקציה עוד לא מותקנת)
+var INSTALL = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL = e; showInstall(); });
+window.addEventListener('appinstalled', function () { INSTALL = null; var b = $('install'); if (b) b.remove(); });
+function showInstall() {
+  if (!INSTALL || $('install')) return;
+  var b = document.createElement('button');
+  b.id = 'install'; b.className = 'btn btn-main'; b.textContent = '📲 התקנה במסך הבית (לחיצה אחת)';
+  b.onclick = function () { INSTALL.prompt(); INSTALL.userChoice.then(function () { INSTALL = null; b.remove(); }); };
+  document.querySelector('.wrap').insertBefore(b, $('main'));
+}
+
 async function queue() {
   var c = await caches.open(SHARED);
   var r = await c.match('queue');
