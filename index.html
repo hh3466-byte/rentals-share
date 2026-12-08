@@ -120,6 +120,13 @@ async function send(item, blobs) {
   return j.items || [];
 }
 
+function showDone() {
+  $('main').innerHTML = '<div class="card"><b class="ok">נשמר במערכת ✓</b><div class="muted">ממתין לאישור שלך בלוח הניהול</div>' +
+    DONE.map(function (it) { return '<div class="item">' + describe(it) + '</div>'; }).join('') + '</div>' +
+    '<a class="btn btn-main" href="' + esc(dashUrl()) + '">פתיחת לוח הניהול</a>';
+  DONE = [];
+}
+
 function describe(it) {
   if (it.kind === 'received' && it.dup) return '<span class="ok">✓</span> ' + esc(it.file) + ' <span class="muted">– כבר התקבל קודם, לא נשמר פעמיים</span>';
   if (it.kind === 'received') return '<span class="ok">✓</span> ' + esc(it.file) + ' <span class="muted">– נקרא ברקע, יחכה לך בלוח</span>';
@@ -129,8 +136,10 @@ function describe(it) {
   return '<span class="warn">? לא זוהה כתשלום: ' + esc(it.what) + '</span>';
 }
 
+var DONE = []; // 08.12.2026: כל השיתופים שממתינים נשלחים ברצף, בלי לחיצה על "לשלוח עוד"
 async function processQueue() {
   var q = await queue();
+  if (!q.list.length && DONE.length) return showDone();
   if (!q.list.length) {
     // 08.12.2026 (חגי): פתיחת האפליקציה ממסך הבית – ישר ללוח הניהול
     var c0 = cfg();
@@ -150,18 +159,15 @@ async function processQueue() {
     if (r) blobs.push({ name: item.files[i].name, type: item.files[i].type, blob: await r.blob() });
   }
   var thumbs = blobs.filter(function (b) { return /^image\//.test(b.type); }).map(function (b) { return '<img src="' + URL.createObjectURL(b.blob) + '">'; }).join('');
-  $('main').innerHTML = '<div class="card"><b>שולח למערכת…</b><div class="muted">' + (blobs.length === 1 ? 'צילום אחד' : blobs.length ? blobs.length + ' קבצים' : 'טקסט') + ' · כמה שניות</div><div class="thumbs">' + thumbs + '</div></div>';
+  $('main').innerHTML = '<div class="card"><b>שולח למערכת…' + (q.list.length > 1 ? ' (נשארו ' + q.list.length + ')' : '') + '</b><div class="muted">' + (blobs.length === 1 ? 'צילום אחד' : blobs.length ? blobs.length + ' קבצים' : 'טקסט') + ' · כמה שניות</div><div class="thumbs">' + thumbs + '</div></div>';
   try {
     var items = await send(item, blobs);
     // רק אחרי שהשרת אישר – מוחקים מהתור
     await Promise.all(item.files.map(function (f) { return q.cache.delete(f.key); }));
     var left = q.list.slice(1);
     await q.cache.put('queue', new Response(JSON.stringify(left)));
-    $('main').innerHTML = '<div class="card"><b class="ok">נשמר במערכת ✓</b><div class="muted">ממתין לאישור שלך בלוח הניהול</div>' +
-      items.map(function (it) { return '<div class="item">' + describe(it) + '</div>'; }).join('') + '</div>' +
-      (left.length ? '<button class="btn btn-main" id="next">לשלוח עוד ' + left.length + ' שממתינים</button>' : '') +
-      '<a class="btn" href="' + esc(dashUrl()) + '" target="_blank">פתיחת לוח הניהול</a>';
-    if ($('next')) $('next').onclick = processQueue;
+    DONE = DONE.concat(items);
+    return processQueue();
   } catch (e) {
     $('main').innerHTML = '<div class="card"><b class="bad">השמירה נכשלה – נסה שוב</b><div class="muted">' + esc(e.message || e) + '</div><div class="thumbs">' + thumbs + '</div>' +
       '<div class="muted" style="margin-top:6px">הקבצים נשמרו בטלפון ולא יאבדו.</div></div><button class="btn btn-main" id="retry">לנסות שוב</button>';
