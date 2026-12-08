@@ -143,8 +143,36 @@ async function processQueue() {
 
 function dashUrl() { return 'https://script.google.com/macros/s/AKfycbyCMPAWmdSDsY2RZ3VPpyfSWd0P_S01fEu_wX9ajI4/dev'; }
 
+function parseSetup(text) {
+  var m = String(text || '').match(/#(.+)$/);
+  if (!m) return null;
+  var p = {};
+  m[1].split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1).trim()); });
+  return p.k && p.u ? p : null;
+}
+
+function saveSetup(text) {
+  var p = parseSetup(text);
+  if (!p) { $('setup-msg').innerHTML = '<span class="bad">זה לא הקישור הנכון. צריך את הקישור הארוך מלוח הניהול (מתחיל ב-https://hh3466-byte.github.io/rentals-share/#k=).</span>'; return; }
+  try { localStorage.setItem('rk', p.k); localStorage.setItem('ru', p.u); } catch (e) { $('setup-msg').innerHTML = '<span class="bad">הטלפון לא מאפשר לשמור. נסה שוב.</span>'; return; }
+  processQueue();
+}
+
+// 08.12.2026: הגדרה בלי שורת הכתובת – מדביקים כאן את הקישור שהועתק מלוח הניהול
 function setupNeeded() {
-  $('main').innerHTML = '<div class="card"><b class="warn">צריך הגדרה חד-פעמית</b><div class="muted" style="margin-top:6px">בלוח הניהול: ⚙️ הגדרות ← "📱 התקנת השיתוף בטלפון", ולפתוח את הקישור שמופיע שם כאן בטלפון.</div></div>';
+  $('main').innerHTML = '<div class="card"><b class="warn">צריך הגדרה חד-פעמית</b>' +
+    '<div class="muted" style="margin-top:6px">1. בלוח הניהול: ⚙️ הגדרות ← "📱 התקנת השיתוף בטלפון" ← "📋 העתקת הקישור".<br>2. חוזרים לכאן ולוחצים על הכפתור הירוק.</div></div>' +
+    '<button class="btn btn-main" id="paste">📋 הדבקת הקישור שהועתק</button>' +
+    '<div class="card"><div class="muted">או להדביק ידנית (לחיצה ארוכה בתיבה ← הדבקה):</div>' +
+    '<input id="setup-in" dir="ltr" style="width:100%;margin-top:8px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px" placeholder="https://hh3466-byte.github.io/rentals-share/#k=...">' +
+    '<button class="btn" id="setup-save">שמירה</button><div id="setup-msg" style="margin-top:8px"></div></div>' +
+    '<a class="btn" href="' + esc(dashUrl()) + '" target="_blank">פתיחת לוח הניהול</a>';
+  $('paste').onclick = function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { $('setup-msg').innerHTML = '<span class="bad">אין גישה ללוח ההעתקה – הדבק ידנית בתיבה.</span>'; return; }
+    navigator.clipboard.readText().then(saveSetup, function () { $('setup-msg').innerHTML = '<span class="bad">הטלפון לא אישר לקרוא את ההעתקה – הדבק ידנית בתיבה.</span>'; });
+  };
+  $('setup-save').onclick = function () { saveSetup($('setup-in').value); };
+  $('setup-in').oninput = function () { if (parseSetup(this.value)) saveSetup(this.value); };
 }
 
 function home() {
