@@ -41,6 +41,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 function money(n) { return '₪' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 // הגדרה חד-פעמית: הקישור מהלוח כולל #k=קוד&u=כתובת המערכת
+var STAY = /[?&]app=1/.test(location.search) || /k=/.test(location.hash); // פתיחה מכוונת של מסך האפליקציה
 (function () {
   var h = location.hash.replace(/^#/, '');
   if (!h) return;
@@ -86,15 +87,15 @@ function toB64(blob) {
 
 // מקטין צילומי מסך גדולים כדי שהשליחה תהיה מהירה (נשאר קריא)
 function shrink(blob) {
-  if (!/^image\/(png|jpeg|webp)/.test(blob.type) || blob.size < 1.2 * 1024 * 1024) return Promise.resolve(blob);
+  if (!/^image\/(png|jpeg|webp)/.test(blob.type) || blob.size < 350 * 1024) return Promise.resolve(blob);
   return new Promise(function (ok) {
     var img = new Image(), url = URL.createObjectURL(blob);
     img.onload = function () {
-      var sc = Math.min(1, 1800 / Math.max(img.width, img.height));
+      var sc = Math.min(1, 1600 / Math.max(img.width, img.height));
       var cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(url);
-      cv.toBlob(function (b) { ok(b || blob); }, 'image/jpeg', 0.85);
+      cv.toBlob(function (b) { ok(b && b.size < blob.size ? b : blob); }, 'image/jpeg', 0.8);
     };
     img.onerror = function () { URL.revokeObjectURL(url); ok(blob); };
     img.src = url;
@@ -108,7 +109,11 @@ async function send(item, blobs) {
     var b = await shrink(blobs[i].blob);
     files.push({ name: blobs[i].name, mime: b.type || blobs[i].type, b64: await toB64(b) });
   }
-  var res = await fetch(c.u, { method: 'POST', body: JSON.stringify({ k: c.k, text: item.text || '', files: files }) });
+  var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 60000);
+  var res;
+  try { res = await fetch(c.u, { method: 'POST', body: JSON.stringify({ k: c.k, text: item.text || '', files: files }), signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'אין תשובה מהשרת אחרי דקה – בדוק קליטה' : 'אין חיבור לאינטרנט'); }
+  finally { clearTimeout(timer); }
   if (!res.ok) throw new Error('השרת לא ענה (' + res.status + ')');
   var j = await res.json();
   if (!j.ok) throw new Error(j.error === 'unauthorized' ? 'הקוד האישי לא תקין – צריך לפתוח שוב את קישור ההתקנה מהלוח' : 'השליחה נכשלה');
@@ -116,6 +121,7 @@ async function send(item, blobs) {
 }
 
 function describe(it) {
+  if (it.kind === 'received') return '<span class="ok">✓</span> ' + esc(it.file) + ' <span class="muted">– נקרא ברקע, יחכה לך בלוח</span>';
   if (it.kind === 'payment') return '<span class="ok">✓</span> <b>' + esc(it.payer) + '</b> · ' + money(it.amount) + (it.tenant ? '' : ' <span class="warn">(לא זוהה דייר – לבחור בלוח)</span>');
   if (it.kind === 'statement') return '<span class="ok">✓</span> דף חשבון · ' + it.count + ' תנועות';
   if (it.kind === 'error') return '<span class="bad">✗ ' + esc(it.error) + '</span>';
@@ -124,7 +130,16 @@ function describe(it) {
 
 async function processQueue() {
   var q = await queue();
-  if (!q.list.length) return home();
+  if (!q.list.length) {
+    // 08.12.2026 (חגי): פתיחת האפליקציה ממסך הבית – ישר ללוח הניהול
+    var c0 = cfg();
+    if (c0.k && c0.u && !STAY && !/[?&]shared=1/.test(location.search)) {
+      $('main').innerHTML = '<div class="card"><b>פותח את לוח הניהול…</b></div>';
+      location.replace(dashUrl());
+      return;
+    }
+    return home();
+  }
   var c = cfg();
   if (!c.k || !c.u) return setupNeeded();
   var item = q.list[0];
@@ -134,7 +149,7 @@ async function processQueue() {
     if (r) blobs.push({ name: item.files[i].name, type: item.files[i].type, blob: await r.blob() });
   }
   var thumbs = blobs.filter(function (b) { return /^image\//.test(b.type); }).map(function (b) { return '<img src="' + URL.createObjectURL(b.blob) + '">'; }).join('');
-  $('main').innerHTML = '<div class="card"><b>שולח למערכת…</b><div class="muted">' + (blobs.length ? blobs.length + ' קבצים' : 'טקסט') + ' · זה לוקח כמה שניות</div><div class="thumbs">' + thumbs + '</div></div>';
+  $('main').innerHTML = '<div class="card"><b>שולח למערכת…</b><div class="muted">' + (blobs.length === 1 ? 'צילום אחד' : blobs.length ? blobs.length + ' קבצים' : 'טקסט') + ' · כמה שניות</div><div class="thumbs">' + thumbs + '</div></div>';
   try {
     var items = await send(item, blobs);
     // רק אחרי שהשרת אישר – מוחקים מהתור

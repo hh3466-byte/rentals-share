@@ -1,5 +1,5 @@
 // אפליקציית השיתוף: מקבלת קבצים/טקסט מתפריט "שיתוף" של אנדרואיד ושומרת אותם בתור, עד שהדף שולח אותם למערכת ומקבל אישור.
-const SHARED = 'shared-v1';
+const SHARED = 'shared-v1'; // v2
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
